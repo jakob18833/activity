@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activity</title>
+<style>
+  :root { --bg:#f5f3ee; --card:#fff; --ink:#222; --muted:#777;
+          --speaking:#4a90d9; --drawing:#e2a03f; --pantomime:#8e5bd1; --accent:#2e8b57; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 20px; background:#222; color:#fff; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:22px; letter-spacing:1px; }
+  main { padding:20px; max-width:1300px; margin:0 auto; }
+  .card { background:var(--card); border-radius:12px; padding:18px; box-shadow:0 1px 4px rgba(0,0,0,.08); margin-bottom:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, select { font-size:16px; padding:8px; border:1px solid #ccc; border-radius:8px; }
+  input[type=color] { padding:2px; width:48px; height:38px; }
+  button { font-size:16px; padding:10px 18px; border:0; border-radius:8px; cursor:pointer; background:#333; color:#fff; }
+  button:hover { filter:brightness(1.15); }
+  button.secondary { background:#ddd; color:#222; }
+  button.green { background:var(--accent); }
+  button.red { background:#c0392b; }
+  button:disabled { opacity:.4; cursor:default; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .hidden { display:none !important; }
+  .error { color:#c0392b; margin-top:10px; }
+
+  /* game layout */
+  #game { display:grid; grid-template-columns: 1fr 400px; gap:16px; }
+  @media (max-width: 1000px) { #game { grid-template-columns:1fr; } }
+  #board { background:#efe9dc; border-radius:10px; }
+  .field { position:relative; aspect-ratio:1; border-radius:8px; color:#fff; font-size:11px; padding:3px;
+           display:flex; flex-direction:column; justify-content:space-between; min-width:0; }
+  .field.speaking { background:var(--speaking); } .field.drawing { background:var(--drawing); } .field.pantomime { background:var(--pantomime); }
+  .field.start { outline:3px solid #222; } .field.finish { outline:3px solid gold; }
+  .field .icon { font-size:18px; text-align:center; }
+  .tokens { display:flex; flex-wrap:wrap; gap:2px; justify-content:center; }
+  .token { width:16px; height:16px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 2px #000; }
+  .legend { display:flex; gap:16px; margin-top:10px; font-size:14px; }
+  .legend span::before { content:""; display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; background:var(--c); }
+
+  .teamlist div { display:flex; align-items:center; gap:8px; padding:4px 0; }
+  .teamlist .active { font-weight:bold; }
+  .swatch { width:16px; height:16px; border-radius:50%; display:inline-block; }
+  #turnTeam { font-size:22px; font-weight:bold; display:flex; align-items:center; gap:10px; }
+  .activityBadge { display:inline-block; padding:4px 10px; border-radius:20px; color:#fff; font-weight:bold; }
+  .openBadge { display:inline-block; padding:4px 10px; border-radius:20px; background:#c0392b; color:#fff; font-weight:bold; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity:.6; } }
+  #word { font-size:34px; font-weight:bold; text-align:center; padding:24px 10px; background:#fafafa; border:2px dashed #ccc; border-radius:10px; margin:12px 0; }
+  #timer { font-size:64px; font-weight:bold; text-align:center; font-variant-numeric:tabular-nums; }
+  #timer.low { color:#c0392b; }
+  #timer.over { color:#c0392b; animation:pulse .5s infinite; }
+  .diffbtn { flex:1; font-size:22px; padding:16px; }
+  .log { font-size:13px; max-height:220px; overflow:auto; }
+  .log div { padding:4px 0; border-bottom:1px solid #eee; }
+  #winner { text-align:center; font-size:28px; }
+  #gameCode { font-size:15px; } #gameCode b { font-family:monospace; font-size:20px; letter-spacing:3px; background:#fff; color:#222; padding:2px 8px; border-radius:6px; }
+  table.saved { border-collapse:collapse; width:100%; font-size:14px; }
+  table.saved th { text-align:left; color:var(--muted); font-weight:normal; padding:6px; border-bottom:1px solid #ddd; }
+  table.saved td { padding:8px 6px; border-bottom:1px solid #eee; vertical-align:middle; }
+  table.saved .code { font-family:monospace; font-size:16px; letter-spacing:2px; }
+  .chip { display:inline-flex; align-items:center; gap:4px; margin:2px 8px 2px 0; white-space:nowrap; }
+  #resumeCode { font-family:monospace; font-size:20px; letter-spacing:3px; text-transform:uppercase; width:140px; }
+  #resumeInfo { margin-top:12px; }
+  .teamRow { display:flex; gap:8px; align-items:center; margin-bottom:6px; }
+</style>
+</head>
+<body>
+<header><h1>🎲 ACTIVITY</h1>
+  <div class="row"><span id="gameCode" class="hidden" title="Write this down to resume the game later"></span>
+  <button id="btnQuit" class="secondary hidden">New game</button></div></header>
+<main>
+
+<!-- ============ RESUME ============ -->
+<section id="resume" class="card">
+  <h2>Saved games</h2>
+  <div id="savedGames"><i>Loading…</i></div>
+</section>
+
+<!-- ============ SETUP ============ -->
+<section id="setup" class="card">
+  <h2>New game</h2>
+  <label>Teams (name &amp; color)</label>
+  <div id="teamRows"></div>
+  <button class="secondary" id="btnAddTeam">+ Add team</button>
+  <div class="row" style="margin-top:10px">
+    <div><label>Seconds per challenge</label><input id="cfgSeconds" type="number" min="5" value="60" style="width:110px"></div>
+    <div><label>Open challenges (%)</label><input id="cfgOpen" type="number" min="0" max="100" value="20" style="width:110px"></div>
+    <div><label>Language</label><select id="cfgLang"></select></div>
+    <div><label>Board length (fields)</label><input id="cfgLength" type="number" min="10" max="200" value="50" style="width:110px"></div>
+  </div>
+  <div style="margin-top:18px"><button class="green" id="btnStart">Start game</button></div>
+  <div class="error" id="setupError"></div>
+</section>
+
+<!-- ============ GAME ============ -->
+<section id="game" class="hidden">
+  <div>
+    <div class="card">
+      <div id="board"></div>
+      <div class="legend">
+        <span style="--c:var(--speaking)">🗣 Speaking</span>
+        <span style="--c:var(--drawing)">✏️ Drawing</span>
+        <span style="--c:var(--pantomime)">🎭 Pantomime</span>
+      </div>
+    </div>
+    <div class="card"><h3 style="margin-top:0">History</h3><div class="log" id="log"></div></div>
+  </div>
+
+  <div>
+    <div class="card hidden" id="winnerCard"><div id="winner"></div></div>
+
+    <div class="card" id="turnCard">
+      <div id="turnTeam"></div>
+      <div class="row" style="margin:10px 0" id="turnBadges"></div>
+
+      <!-- step 1: choose difficulty / draw open word -->
+      <div id="stepChoose">
+        <p id="chooseHint"></p>
+        <div class="row" id="diffButtons">
+          <button class="diffbtn" data-d="3">3</button>
+          <button class="diffbtn" data-d="4">4</button>
+          <button class="diffbtn" data-d="5">5</button>
+        </div>
+        <button id="btnDrawOpen" class="diffbtn hidden" style="width:100%">Show word</button>
+      </div>
+
+      <!-- step 2: word + timer -->
+      <div id="stepPlay" class="hidden">
+        <div id="word"></div>
+        <div class="row" style="justify-content:center"><button class="secondary" id="btnToggleWord">Hide word</button></div>
+        <div id="timer"></div>
+        <div class="row" style="justify-content:center">
+          <button class="green" id="btnTimerStart">▶ Start timer</button>
+          <button class="hidden" id="btnTimerStop">✋ Guessed! Stop timer</button>
+        </div>
+      </div>
+
+      <!-- step 3: result -->
+      <div id="stepResult" class="hidden" style="margin-top:14px">
+        <p><b id="resultQuestion"></b></p>
+        <div class="row" id="resultButtons"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Teams</h3>
+      <div class="teamlist" id="teamList"></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+const ICON = { speaking:"🗣", drawing:"✏️", pantomime:"🎭" };
+const NAME = { speaking:"Speaking", drawing:"Drawing", pantomime:"Pantomime" };
+const DEFAULT_COLORS = ["#e74c3c","#3498db","#2ecc71","#f1c40f","#9b59b6","#e67e22","#1abc9c","#34495e"];
+const $ = id => document.getElementById(id);
+let state = null, timerId = null, remaining = 0, wordHidden = false;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || "Error");
+  return data;
+}
+
+/* ---------------- setup ---------------- */
+function addTeamRow(name = "", color) {
+  const n = $("teamRows").children.length;
+  const div = document.createElement("div");
+  div.className = "teamRow";
+  div.innerHTML = `<input type="text" placeholder="Team ${n+1}" value="${name}">
+    <input type="color" value="${color || DEFAULT_COLORS[n % DEFAULT_COLORS.length]}">
+    <button class="secondary" title="Remove">✕</button>`;
+  div.querySelector("button").onclick = () => div.remove();
+  $("teamRows").appendChild(div);
+}
+$("btnAddTeam").onclick = () => addTeamRow();
+
+$("btnStart").onclick = async () => {
+  const teams = [...$("teamRows").children].map((row, i) => ({
+    name: row.querySelector("input[type=text]").value.trim() || `Team ${i+1}`,
+    color: row.querySelector("input[type=color]").value }));
+  try {
+    state = await api("/api/new_game", {
+      teams, seconds:+$("cfgSeconds").value, open_pct:+$("cfgOpen").value,
+      language:$("cfgLang").value, board_length:+$("cfgLength").value });
+    $("setupError").textContent = "";
+    showGame();
+  } catch (e) { $("setupError").textContent = e.message; }
+};
+
+$("btnQuit").onclick = async () => {
+  if (!confirm(`Leave this game? You can resume it later with code ${state.code}.`)) return;
+  stopTimer(); await api("/api/end_game", {}); state = null;
+  $("game").classList.add("hidden"); $("setup").classList.remove("hidden"); $("resume").classList.remove("hidden");
+  $("btnQuit").classList.add("hidden"); $("gameCode").classList.add("hidden");
+  loadSavedGames();
+};
+
+/* ---------------- resume ---------------- */
+function fmtDate(iso) { return new Date(iso).toLocaleString(undefined, { dateStyle:"medium", timeStyle:"short" }); }
+async function loadSavedGames() {
+  const games = await api("/api/games"), box = $("savedGames");
+  if (!games.length) { box.innerHTML = "<i>No saved games yet.</i>"; return; }
+  box.innerHTML = `<table class="saved"><tr><th>Code</th><th>Started</th><th>Last played</th><th>Teams</th><th>Status</th><th></th></tr>${
+    games.map(g => `<tr>
+      <td><b class="code">${g.code}</b></td>
+      <td>${fmtDate(g.created)}</td><td>${fmtDate(g.updated)}</td>
+      <td>${g.teams.map(t => `<span class="chip"><span class="swatch" style="background:${t.color}"></span>${esc(t.name)} <small>(${t.pos}/${g.finish})</small></span>`).join(" ")}</td>
+      <td>${g.winner !== null ? `🏆 ${esc(g.teams[g.winner].name)}` : "in progress"}</td>
+      <td><button class="green" data-code="${g.code}">Resume</button></td></tr>`).join("")}</table>`;
+  box.querySelectorAll("button[data-code]").forEach(b =>
+    b.onclick = async () => { state = await api("/api/load", { code:b.dataset.code }); showGame(); });
+}
+
+/* ---------------- rendering ---------------- */
+function showGame() {
+  $("setup").classList.add("hidden"); $("resume").classList.add("hidden"); $("game").classList.remove("hidden");
+  $("btnQuit").classList.remove("hidden");
+  $("gameCode").innerHTML = `Game code: <b>${state.code}</b>`; $("gameCode").classList.remove("hidden");
+  render();
+}
+
+function render() {
+  renderBoard(); renderTeams(); renderLog(); renderTurn();
+}
+
+function renderBoard() {
+  const n = state.board.length, cols = n <= 30 ? 6 : n <= 60 ? 8 : 10;
+  const tokenAt = {};
+  state.teams.forEach((t, ti) => (tokenAt[t.pos] ||= []).push(ti));
+  const maxStack = Math.max(1, ...Object.values(tokenAt).map(a => a.length));
+  const SX = 110, F = 60, TAG = 20, PAD = 34;               // column pitch, field size, team tag height
+  const SY = F + 30 + TAG * maxStack;                        // row pitch leaves room for team tags
+  const rows = Math.ceil(n / cols);
+  const pos = i => { const r = Math.floor(i / cols), c = i % cols;
+    return [PAD + SX/2 + (r % 2 ? cols - 1 - c : c) * SX, PAD + F/2 + r * SY]; };
+  const W = cols * SX + 2 * PAD, H = (rows - 1) * SY + F + TAG * maxStack + 2 * PAD;
+  const pts = state.board.map((_, i) => pos(i));
+  const line = pts.map(p => p.join(",")).join(" ");
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">
+    <defs><filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity=".3"/></filter></defs>
+    <polyline points="${line}" fill="none" stroke="#cfc6b4" stroke-width="40" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="${line}" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="10 10" stroke-linejoin="round"/>`;
+  for (let i = 0; i < n - 1; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+    const vertical = x1 === x2;
+    const a = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+    // on row turns put the arrow beside the tags, otherwise midway between fields
+    const ax = vertical ? x1 + (x1 > W / 2 ? F/2 + 14 : -F/2 - 14) : (x1 + x2) / 2;
+    const ay = vertical ? (y1 + y2) / 2 : y1;
+    svg += `<path d="M-7,-9 L7,0 L-7,9 Z" fill="#8a7f6a" transform="translate(${ax},${ay}) rotate(${a})"/>`;
+  }
+  pts.forEach(([x, y], i) => {
+    const act = state.board[i], start = i === 0, fin = i === state.finish;
+    const ring = start ? "#222" : fin ? "gold" : "#fff";
+    svg += `<g filter="url(#sh)"><rect x="${x-F/2}" y="${y-F/2}" width="${F}" height="${F}" rx="14"
+      fill="var(--${act})" stroke="${ring}" stroke-width="${start || fin ? 5 : 3}"/></g>
+      <text x="${x}" y="${y+2}" font-size="24" text-anchor="middle" dominant-baseline="middle">${ICON[act]}</text>
+      <text x="${x-F/2+6}" y="${y-F/2+14}" font-size="12" font-weight="bold" fill="#fff">${start || fin ? "" : i}</text>`;
+    if (start || fin) svg += `<text x="${x}" y="${y-F/2-7}" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">${start ? "START" : "🏁 FINISH"}</text>`;
+    (tokenAt[i] || []).forEach((ti, k) => {
+      const t = state.teams[ti], cur = ti === state.current && state.winner === null;
+      const ty = y + F/2 + 6 + k * TAG, w = SX - 8;
+      const name = t.name.length > 11 ? t.name.slice(0, 10) + "…" : t.name;
+      svg += `<g><title>${esc(t.name)}</title>
+        <rect x="${x-w/2}" y="${ty}" width="${w}" height="${TAG-3}" rx="8" fill="${t.color}" stroke="${cur ? "#222" : "#fff"}" stroke-width="${cur ? 3 : 1.5}"/>
+        <text x="${x}" y="${ty+(TAG-3)/2+1}" font-size="12" font-weight="bold" text-anchor="middle" dominant-baseline="middle"
+          fill="${textOn(t.color)}">${cur ? "▶ " : ""}${esc(name)}</text></g>`;
+    });
+  });
+  $("board").innerHTML = svg + "</svg>";
+}
+function textOn(hex) {      // black or white text, whichever is readable on the team color
+  const v = parseInt(hex.slice(1), 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255;
+  return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#222" : "#fff";
+}
+
+function renderTeams() {
+  $("teamList").innerHTML = state.teams.map((t, i) =>
+    `<div class="${i === state.current && state.winner === null ? "active" : ""}">
+      <span class="swatch" style="background:${t.color}"></span>${esc(t.name)}
+      <span style="margin-left:auto">field ${t.pos} / ${state.finish}</span></div>`).join("");
+}
+
+function renderLog() {
+  $("log").innerHTML = state.log.map(l => {
+    const t = state.teams[l.team];
+    const kind = l.open ? "OPEN" : `${l.difficulty} pts`;
+    return `<div><span class="swatch" style="background:${t.color}"></span> <b>${esc(t.name)}</b>
+      ${ICON[l.activity]} ${kind} — <i>${esc(l.word)}</i><br>${l.events.map(esc).join("; ")}</div>`;
+  }).join("") || "<i>No challenges yet.</i>";
+}
+
+function renderTurn() {
+  if (state.winner !== null) {
+    const w = state.teams[state.winner];
+    $("winnerCard").classList.remove("hidden");
+    $("winner").innerHTML = `🏆<br><span style="color:${w.color}">${esc(w.name)}</span> wins!`;
+    $("turnCard").classList.add("hidden");
+    return;
+  }
+  $("winnerCard").classList.add("hidden");
+  $("turnCard").classList.remove("hidden");
+  const turn = state.turn, team = state.teams[turn.team];
+  $("turnTeam").innerHTML = `<span class="swatch" style="background:${team.color};width:24px;height:24px"></span>${esc(team.name)}`;
+  $("turnBadges").innerHTML =
+    `<span class="activityBadge" style="background:var(--${turn.activity})">${ICON[turn.activity]} ${NAME[turn.activity]}</span>` +
+    (turn.open ? `<span class="openBadge">OPEN CHALLENGE</span>` : "");
+
+  const drawn = turn.word !== null;
+  $("stepChoose").classList.toggle("hidden", drawn);
+  $("stepPlay").classList.toggle("hidden", !drawn);
+  $("stepResult").classList.add("hidden");
+  if (!drawn) {
+    $("diffButtons").classList.toggle("hidden", turn.open);
+    $("btnDrawOpen").classList.toggle("hidden", !turn.open);
+    $("chooseHint").innerHTML = turn.open
+      ? `Everyone can guess! Own team guesses: <b>+6</b>. Another team guesses: that team <b>+4</b>, ${esc(team.name)} <b>+2</b>.<br>Player from ${esc(team.name)}: take the computer and reveal the word.`
+      : `Player from ${esc(team.name)}: take the computer and choose the difficulty.`;
+  } else {
+    wordHidden = false;
+    $("word").textContent = turn.word;
+    $("btnToggleWord").textContent = "Hide word";
+    remaining = state.seconds;
+    updateTimer();
+    $("btnTimerStart").classList.remove("hidden");
+    $("btnTimerStop").classList.add("hidden");
+  }
+}
+
+function showResult() {
+  const turn = state.turn, team = state.teams[turn.team];
+  $("stepResult").classList.remove("hidden");
+  const box = $("resultButtons");
+  box.innerHTML = "";
+  const add = (label, cls, style, body) => {
+    const b = document.createElement("button");
+    b.className = cls; b.innerHTML = label; if (style) b.style.cssText = style;
+    b.onclick = async () => { state = await api("/api/result", body); render(); };
+    box.appendChild(b);
+  };
+  if (turn.open) {
+    $("resultQuestion").textContent = "Who guessed the word first?";
+    state.teams.forEach((t, i) => add(esc(t.name) + (i === turn.team ? " (+6)" : " (+4)"), "", `background:${t.color}`, { guesser:i }));
+    add("Nobody", "secondary", "", { guesser:null });
+  } else {
+    $("resultQuestion").textContent = `Did ${team.name} guess the word?`;
+    add(`✔ Yes (+${turn.difficulty})`, "green", "", { success:true });
+    add("✘ No", "red", "", { success:false });
+  }
+}
+
+/* ---------------- actions ---------------- */
+document.querySelectorAll("#diffButtons button").forEach(b =>
+  b.onclick = async () => { state = await api("/api/draw", { difficulty:+b.dataset.d }); render(); });
+$("btnDrawOpen").onclick = async () => { state = await api("/api/draw", {}); render(); };
+$("btnToggleWord").onclick = () => {
+  wordHidden = !wordHidden;
+  $("word").textContent = wordHidden ? "• • •" : state.turn.word;
+  $("btnToggleWord").textContent = wordHidden ? "Show word" : "Hide word";
+};
+
+$("btnTimerStart").onclick = () => {
+  getAudio(); // unlock audio on user gesture
+  $("btnTimerStart").classList.add("hidden");
+  $("btnTimerStop").classList.remove("hidden");
+  const end = Date.now() + remaining * 1000;
+  timerId = setInterval(() => {
+    remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    updateTimer();
+    if (remaining <= 0) { stopTimer(); buzzer(); finishPlay(); }
+  }, 200);
+};
+$("btnTimerStop").onclick = () => { stopTimer(); finishPlay(); };
+
+function finishPlay() {
+  $("btnTimerStop").classList.add("hidden");
+  showResult();
+}
+function stopTimer() { if (timerId) clearInterval(timerId); timerId = null; }
+function updateTimer() {
+  const t = $("timer");
+  t.textContent = remaining > 0 ? `${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,"0")}` : "TIME!";
+  t.className = remaining <= 0 ? "over" : remaining <= 10 ? "low" : "";
+}
+
+/* ---------------- buzzer (Web Audio, no files) ---------------- */
+let audioCtx = null;
+function getAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+function buzzer() {
+  const ctx = getAudio(), now = ctx.currentTime;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.5, now + 0.03);
+  gain.gain.setValueAtTime(0.5, now + 1.2);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
+  gain.connect(ctx.destination);
+  for (const f of [110, 116]) {           // two detuned sawtooths = harsh buzz
+    const o = ctx.createOscillator();
+    o.type = "sawtooth"; o.frequency.value = f;
+    o.connect(gain); o.start(now); o.stop(now + 1.5);
+  }
+}
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ---------------- init ---------------- */
+(async () => {
+  const langs = await api("/api/languages");
+  $("cfgLang").innerHTML = langs.map(l => `<option value="${l.code}">${esc(l.name)}</option>`).join("");
+  addTeamRow(); addTeamRow();
+  loadSavedGames();
+  state = await api("/api/state");
+  if (state) showGame();   // resume running game after page reload
+})();
+</script>
+</body>
+</html>
